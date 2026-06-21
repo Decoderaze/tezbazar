@@ -1,0 +1,323 @@
+/* ============================================================
+   Anonim Söhbət — client
+   ============================================================ */
+
+const SESSION_KEY = 'anon_chat_sid';
+
+// DOM refs
+const $ = (id) => document.getElementById(id);
+
+const screens = {
+  home:    $('screen-home'),
+  waiting: $('screen-waiting'),
+  chat:    $('screen-chat'),
+};
+const modalAge     = $('modal-age');
+const onlineNum    = $('online-num');
+const msgList      = $('msg-list');
+const msgInput     = $('msg-input');
+const emojiPanel   = $('emoji-panel');
+const peerDot      = $('peer-dot');
+const toastEl      = $('toast');
+const btnEmojiTgl  = $('btn-emoji-toggle');
+
+let currentScreen  = 'home';
+let emojiOpen      = false;
+let toastTimer     = null;
+let sessionId      = localStorage.getItem(SESSION_KEY);
+let typingTimer    = null;
+let isTyping       = false;
+let typingEl       = null; // DOM-элемент индикатора
+
+/* ------ Socket ------ */
+const socket = io({
+  reconnection: true,
+  reconnectionDelay: 500,
+  reconnectionAttempts: Infinity,
+});
+
+/* ------ Screen navigation ------ */
+function showScreen(name) {
+  Object.values(screens).forEach(s => s.classList.add('hidden'));
+  screens[name].classList.remove('hidden');
+  currentScreen = name;
+
+  if (name === 'chat') {
+    msgInput.focus();
+  }
+}
+
+function openModal()  { modalAge.classList.remove('hidden'); }
+function closeModal() { modalAge.classList.add('hidden');    }
+
+/* ------ Toast ------ */
+function toast(msg, dur = 2800) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), dur);
+}
+
+/* ------ Messages ------ */
+function addMsg(text, side) {            // side: 'me' | 'them'
+  const div = document.createElement('div');
+  div.className = `msg-bubble ${side}`;
+  div.textContent = text;
+  msgList.appendChild(div);
+  scrollBottom();
+}
+
+function addSystemMsg(text) {
+  const div = document.createElement('div');
+  div.className = 'msg-system';
+  div.textContent = text;
+  msgList.appendChild(div);
+  scrollBottom();
+}
+
+function clearMessages() { msgList.innerHTML = ''; typingEl = null; }
+
+function showTyping() {
+  if (typingEl) return;
+  typingEl = document.createElement('div');
+  typingEl.className = 'typing-bubble';
+  typingEl.innerHTML = '<span></span><span></span><span></span>';
+  msgList.appendChild(typingEl);
+  scrollBottom();
+}
+
+function hideTyping() {
+  if (typingEl) { typingEl.remove(); typingEl = null; }
+}
+
+function scrollBottom() {
+  requestAnimationFrame(() => {
+    msgList.scrollTop = msgList.scrollHeight;
+  });
+}
+
+/* ------ Send ------ */
+function sendMessage() {
+  const text = msgInput.value.trim();
+  if (!text || currentScreen !== 'chat') return;
+  addMsg(text, 'me');
+  socket.emit('sendMessage', { text });
+  sounds.send();
+  msgInput.value = '';
+  msgInput.focus();
+  // Сбрасываем typing-статус
+  clearTimeout(typingTimer);
+  if (isTyping) {
+    isTyping = false;
+    socket.emit('stopTyping');
+  }
+}
+
+/* ------ Emoji panel ------ */
+const EMOJIS = [
+  '😀','😁','😂','🤣','😃','😄','😅','😆','😊','😋',
+  '😎','🥰','😍','😘','🥲','😏','😒','🙄','😤','😭',
+  '😢','😱','😨','😰','🤔','🤭','🤗','🙏','👍','👎',
+  '👏','🤝','💪','✌️','❤️','🧡','💛','💚','💙','💜',
+  '💔','❤️‍🔥','💯','✨','🔥','🌹','🌺','🍀','⭐','🌈',
+  '🎉','🎊','🥳','🤩','😴','🥱','😪','😬','🙃','🫠',
+  '🤑','😵','🤪','🥴','🫡','🫶','🤌','🫰','👀','💭',
+  '🗣️','💬','❓','❗','🚀','💎','👑','🫂','🌙','☀️',
+];
+
+function initEmojiPanel() {
+  EMOJIS.forEach(emoji => {
+    const btn = document.createElement('button');
+    btn.textContent = emoji;
+    btn.setAttribute('aria-label', emoji);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const start = msgInput.selectionStart ?? msgInput.value.length;
+      const end   = msgInput.selectionEnd   ?? msgInput.value.length;
+      const val   = msgInput.value;
+      msgInput.value = val.slice(0, start) + emoji + val.slice(end);
+      const pos = start + emoji.length;
+      msgInput.setSelectionRange(pos, pos);
+      msgInput.focus();
+    });
+    emojiPanel.appendChild(btn);
+  });
+}
+
+function setEmojiPanel(open) {
+  emojiOpen = open;
+  emojiPanel.classList.toggle('hidden', !open);
+  btnEmojiTgl.setAttribute('aria-expanded', String(open));
+  if (open) scrollBottom();
+}
+
+/* ============================================================
+   SOCKET EVENTS
+   ============================================================ */
+
+socket.on('connect', () => {
+  socket.emit('register', sessionId);
+});
+
+socket.on('registered', (id) => {
+  sessionId = id;
+  localStorage.setItem(SESSION_KEY, id);
+  showScreen('home');
+});
+
+socket.on('reconnected', ({ status, history }) => {
+  if (status === 'in_chat') {
+    showScreen('chat');
+    if (history && history.length > 0) {
+      history.forEach(m => addMsg(m.text, m.fromSelf ? 'me' : 'them'));
+      addSystemMsg('— səhifə yeniləndi —');
+    }
+    addSystemMsg('Yenidən qoşuldunuz.');
+    peerDot.classList.remove('away');
+  } else if (status === 'waiting') {
+    showScreen('waiting');
+  } else {
+    showScreen('home');
+  }
+});
+
+socket.on('onlineCount', (n) => {
+  onlineNum.textContent = n;
+});
+
+socket.on('waiting', () => {
+  showScreen('waiting');
+});
+
+socket.on('matched', () => {
+  clearMessages();
+  showScreen('chat');
+  setEmojiPanel(false);
+  peerDot.classList.remove('away');
+  addSystemMsg('Həmsöhbət tapıldı! 👋 Salam deyin.');
+  sounds.start();
+});
+
+socket.on('message', ({ text }) => {
+  hideTyping();
+  addMsg(text, 'them');
+  sounds.receive();
+});
+
+socket.on('chatEnded', () => {
+  hideTyping();
+  peerDot.classList.add('away');
+  addSystemMsg('Həmsöhbət söhbəti bitirdi.');
+  sounds.end();
+  setTimeout(() => showScreen('home'), 2200);
+});
+
+socket.on('partnerTyping',     () => showTyping());
+socket.on('partnerStopTyping', () => hideTyping());
+
+socket.on('partnerDisconnected', () => {
+  hideTyping();
+  peerDot.classList.add('away');
+  addSystemMsg('Həmsöhbət əlaqəni kəsdi, yenidən qoşulmağa çalışır…');
+});
+
+socket.on('partnerReconnected', () => {
+  peerDot.classList.remove('away');
+  addSystemMsg('Həmsöhbət yenidən qoşuldu.');
+});
+
+socket.on('disconnect', () => {
+  if (currentScreen === 'chat') {
+    toast('Əlaqə kəsildi, yenidən qoşulunur…');
+  }
+});
+
+socket.on('connect_error', () => {
+  toast('Server ilə əlaqə qurulmadı.');
+});
+
+/* ============================================================
+   UI EVENTS
+   ============================================================ */
+
+$('btn-start').addEventListener('click', openModal);
+
+$('btn-age-yes').addEventListener('click', () => {
+  closeModal();
+  socket.emit('findPartner');
+});
+
+$('btn-age-no').addEventListener('click', () => {
+  closeModal();
+  showScreen('home');
+});
+
+// Close modal by clicking backdrop
+$('modal-age').querySelector('.modal-backdrop').addEventListener('click', () => {
+  closeModal();
+});
+
+$('btn-cancel-wait').addEventListener('click', () => {
+  socket.emit('cancelWaiting');
+  showScreen('home');
+});
+
+$('btn-end').addEventListener('click', () => {
+  socket.emit('endChat');
+  sounds.end();
+  showScreen('home');
+});
+
+$('btn-send').addEventListener('click', sendMessage);
+
+msgInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+msgInput.addEventListener('input', () => {
+  if (currentScreen !== 'chat') return;
+  if (!isTyping) {
+    isTyping = true;
+    socket.emit('typing');
+  }
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => {
+    isTyping = false;
+    socket.emit('stopTyping');
+  }, 2000);
+});
+
+btnEmojiTgl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setEmojiPanel(!emojiOpen);
+});
+
+// Close emoji panel when tapping outside
+document.addEventListener('click', (e) => {
+  if (emojiOpen && !emojiPanel.contains(e.target) && e.target !== btnEmojiTgl) {
+    setEmojiPanel(false);
+  }
+});
+
+// Keyboard resize → scroll to bottom
+window.addEventListener('resize', () => {
+  if (currentScreen === 'chat') scrollBottom();
+});
+
+// Warn before leaving chat (desktop browsers)
+window.addEventListener('beforeunload', (e) => {
+  if (currentScreen === 'chat') {
+    e.preventDefault();
+    e.returnValue = 'Söhbət davam edir. Çıxmaq istədiyinizdən əminsiniz?';
+  }
+});
+
+// On mobile, pagehide fires more reliably than beforeunload
+// We do NOT end the session on pagehide so refresh restores the chat
+// Session is kept alive on server for 60 s
+
+/* ------ Init ------ */
+initEmojiPanel();
