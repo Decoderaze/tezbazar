@@ -368,3 +368,15 @@ window.addEventListener('beforeunload', (e) => {
 
 /* ------ Init ------ */
 initEmojiPanel();
+
+/* ------ Mobile keyboard: resize #app to visual viewport height ------ */
+const appEl = document.getElementById('app');
+function syncViewport() {
+  const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  appEl.style.height = h + 'px';
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncViewport);
+  window.visualViewport.addEventListener('scroll', syncViewport);
+}
+syncViewport();
