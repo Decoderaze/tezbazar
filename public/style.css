@@ -13,7 +13,8 @@
   --muted:        #9a7060;
   --danger:       #ff2244;
   --online:       #ff8c00;
-  --me-bg:        #ff4500;
+  --me-bg:        #ffb3a0;
+  --me-text:      #3d1008;
   --them-bg:      #251510;
   --radius:       14px;
   --shadow:       0 8px 32px rgba(0,0,0,0.65);
@@ -49,9 +50,6 @@
   background: rgba(80,20,0,0.5);
 }
 
-[data-theme="light"] .msg-bubble.me {
-  color: #fff;
-}
 
 /* === BASE === */
 html, body {
@@ -430,7 +428,7 @@ html, body {
 
 .msg-bubble.me {
   background: var(--me-bg);
-  color: #fff;
+  color: var(--me-text);
   align-self: flex-end;
   border-bottom-right-radius: 4px;
 }
@@ -440,6 +438,20 @@ html, body {
   color: var(--text);
   align-self: flex-start;
   border-bottom-left-radius: 4px;
+}
+
+.msg-time {
+  display: block;
+  font-size: 0.66rem;
+  margin-top: 4px;
+  text-align: right;
+  opacity: 0.5;
+  line-height: 1;
+  letter-spacing: 0.2px;
+}
+
+.msg-bubble.them .msg-time {
+  text-align: left;
 }
 
 .msg-system {

@@ -85,10 +85,23 @@ function toast(msg, dur = 2800) {
 }
 
 /* ------ Messages ------ */
-function addMsg(text, side) {            // side: 'me' | 'them'
+function formatTime(ts) {
+  const d = new Date(ts || Date.now());
+  return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
+}
+
+function addMsg(text, side, ts) {
   const div = document.createElement('div');
   div.className = `msg-bubble ${side}`;
-  div.textContent = text;
+
+  const textNode = document.createTextNode(text);
+  div.appendChild(textNode);
+
+  const time = document.createElement('span');
+  time.className = 'msg-time';
+  time.textContent = formatTime(ts);
+  div.appendChild(time);
+
   msgList.appendChild(div);
   scrollBottom();
 }
@@ -137,7 +150,7 @@ function scrollBottom() {
 function sendMessage() {
   const text = msgInput.value.trim();
   if (!text || currentScreen !== 'chat') return;
-  addMsg(text, 'me');
+  addMsg(text, 'me', Date.now());
   socket.emit('sendMessage', { text });
   sounds.send();
   msgInput.value = '';
@@ -206,7 +219,7 @@ socket.on('reconnected', ({ status, history }) => {
   if (status === 'in_chat') {
     showScreen('chat');
     if (history && history.length > 0) {
-      history.forEach(m => addMsg(m.text, m.fromSelf ? 'me' : 'them'));
+      history.forEach(m => addMsg(m.text, m.fromSelf ? 'me' : 'them', m.ts));
       addSystemMsg('— səhifə yeniləndi —');
     }
     addSystemMsg('Yenidən qoşuldunuz.');
@@ -236,9 +249,9 @@ socket.on('matched', () => {
   sounds.start();
 });
 
-socket.on('message', ({ text }) => {
+socket.on('message', ({ text, ts }) => {
   hideTyping();
-  addMsg(text, 'them');
+  addMsg(text, 'them', ts);
   sounds.receive();
 });
 

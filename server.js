@@ -105,6 +105,7 @@ io.on('connection', (socket) => {
         const history = (roomHistory.get(session.roomId) || []).map(m => ({
           text:     m.text,
           fromSelf: m.senderSid === sid,
+          ts:       m.ts,
         }));
         socket.emit('reconnected', { status: 'in_chat', sessionId: sid, history });
       } else {
@@ -184,11 +185,12 @@ io.on('connection', (socket) => {
 
     // Сохраняем в историю комнаты
     const msgs = roomHistory.get(session.roomId) || [];
-    msgs.push({ text: clean, senderSid: sid });
-    if (msgs.length > MAX_HISTORY) msgs.shift(); // убираем самое старое
+    const ts = Date.now();
+    msgs.push({ text: clean, senderSid: sid, ts });
+    if (msgs.length > MAX_HISTORY) msgs.shift();
     roomHistory.set(session.roomId, msgs);
 
-    socket.to(session.roomId).emit('message', { text: clean });
+    socket.to(session.roomId).emit('message', { text: clean, ts });
   }));
 
   // ── typing ─────────────────────────────────────────────────────────────────
