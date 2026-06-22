@@ -24,6 +24,7 @@
 
     <!-- HOME -->
     <div id="screen-home" class="screen">
+      <button id="theme-toggle-home" class="theme-toggle" aria-label="Tema dəyiş"></button>
       <div class="home-inner">
         <div class="brand">
           <div class="brand-icon">💬</div>
@@ -76,14 +77,27 @@
           <span class="peer-dot" id="peer-dot"></span>
           <span class="peer-label">Yad bir şəxs</span>
         </div>
-        <button id="btn-end" class="btn-danger">Çatı bitir</button>
+        <div class="chat-actions">
+          <button id="theme-toggle-chat" class="theme-toggle" aria-label="Tema dəyiş"></button>
+          <button id="btn-end" class="btn-danger">Çatı bitir</button>
+        </div>
       </header>
 
       <div id="msg-list" class="msg-list" role="log" aria-live="polite"></div>
 
       <div id="emoji-panel" class="emoji-panel hidden" aria-label="Emoji seçin"></div>
 
-      <footer class="chat-footer">
+      <!-- Shown after chat ends, replaces normal footer -->
+      <div id="footer-ended" class="footer-ended hidden">
+        <div class="ended-online">
+          <span class="dot"></span>
+          <strong id="ended-online-num">—</strong>
+          <span>nəfər onlayndır</span>
+        </div>
+        <button id="btn-new-chat" class="btn-primary ended-btn">Yeni çata başla</button>
+      </div>
+
+      <footer id="footer-normal" class="chat-footer">
         <button id="btn-emoji-toggle" class="icon-btn" type="button" aria-label="Emoji panel" aria-expanded="false">😊</button>
         <input
           id="msg-input"

@@ -2,6 +2,29 @@
    Anonim Söhbət — client
    ============================================================ */
 
+/* ------ Theme ------ */
+const THEME_KEY = 'anon_chat_theme';
+
+function applyTheme(theme) {
+  if (theme === 'light') {
+    document.documentElement.setAttribute('data-theme', 'light');
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+  }
+  const icon = theme === 'light' ? '🌙' : '☀️';
+  document.querySelectorAll('.theme-toggle').forEach(btn => btn.textContent = icon);
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme');
+  const next = current === 'light' ? 'dark' : 'light';
+  localStorage.setItem(THEME_KEY, next);
+  applyTheme(next);
+}
+
+// Load saved theme on startup
+applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+
 const SESSION_KEY = 'anon_chat_sid';
 
 // DOM refs
@@ -20,6 +43,9 @@ const emojiPanel   = $('emoji-panel');
 const peerDot      = $('peer-dot');
 const toastEl      = $('toast');
 const btnEmojiTgl  = $('btn-emoji-toggle');
+const footerNormal = $('footer-normal');
+const footerEnded  = $('footer-ended');
+const endedOnline  = $('ended-online-num');
 
 let currentScreen  = 'home';
 let emojiOpen      = false;
@@ -67,15 +93,26 @@ function addMsg(text, side) {            // side: 'me' | 'them'
   scrollBottom();
 }
 
-function addSystemMsg(text) {
+function addSystemMsg(text, end = false) {
   const div = document.createElement('div');
-  div.className = 'msg-system';
+  div.className = 'msg-system' + (end ? ' msg-system--end' : '');
   div.textContent = text;
   msgList.appendChild(div);
   scrollBottom();
 }
 
 function clearMessages() { msgList.innerHTML = ''; typingEl = null; }
+
+function showEndedFooter() {
+  setEmojiPanel(false);
+  footerNormal.classList.add('hidden');
+  footerEnded.classList.remove('hidden');
+}
+
+function showNormalFooter() {
+  footerEnded.classList.add('hidden');
+  footerNormal.classList.remove('hidden');
+}
 
 function showTyping() {
   if (typingEl) return;
@@ -183,6 +220,7 @@ socket.on('reconnected', ({ status, history }) => {
 
 socket.on('onlineCount', (n) => {
   onlineNum.textContent = n;
+  endedOnline.textContent = n;
 });
 
 socket.on('waiting', () => {
@@ -192,7 +230,7 @@ socket.on('waiting', () => {
 socket.on('matched', () => {
   clearMessages();
   showScreen('chat');
-  setEmojiPanel(false);
+  showNormalFooter();
   peerDot.classList.remove('away');
   addSystemMsg('Həmsöhbət tapıldı! 👋 Salam deyin.');
   sounds.start();
@@ -207,9 +245,9 @@ socket.on('message', ({ text }) => {
 socket.on('chatEnded', () => {
   hideTyping();
   peerDot.classList.add('away');
-  addSystemMsg('Həmsöhbət söhbəti bitirdi.');
+  addSystemMsg('🚪 Həmsöhbət söhbəti bitirdi.', true);
   sounds.end();
-  setTimeout(() => showScreen('home'), 2200);
+  showEndedFooter();
 });
 
 socket.on('partnerTyping',     () => showTyping());
@@ -240,6 +278,8 @@ socket.on('connect_error', () => {
    UI EVENTS
    ============================================================ */
 
+document.querySelectorAll('.theme-toggle').forEach(btn => btn.addEventListener('click', toggleTheme));
+
 $('btn-start').addEventListener('click', openModal);
 
 $('btn-age-yes').addEventListener('click', () => {
@@ -257,6 +297,11 @@ $('modal-age').querySelector('.modal-backdrop').addEventListener('click', () => 
   closeModal();
 });
 
+$('btn-new-chat').addEventListener('click', () => {
+  socket.emit('findPartner');
+  showScreen('waiting');
+});
+
 $('btn-cancel-wait').addEventListener('click', () => {
   socket.emit('cancelWaiting');
   showScreen('home');
@@ -265,7 +310,9 @@ $('btn-cancel-wait').addEventListener('click', () => {
 $('btn-end').addEventListener('click', () => {
   socket.emit('endChat');
   sounds.end();
-  showScreen('home');
+  showEndedFooter();
+  peerDot.classList.add('away');
+  addSystemMsg('🚪 Siz söhbəti bitirdiniz.', true);
 });
 
 $('btn-send').addEventListener('click', sendMessage);
