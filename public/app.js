@@ -35,17 +35,23 @@ const screens = {
   waiting: $('screen-waiting'),
   chat:    $('screen-chat'),
 };
-const modalAge     = $('modal-age');
-const onlineNum    = $('online-num');
-const msgList      = $('msg-list');
-const msgInput     = $('msg-input');
-const emojiPanel   = $('emoji-panel');
-const peerDot      = $('peer-dot');
-const toastEl      = $('toast');
-const btnEmojiTgl  = $('btn-emoji-toggle');
-const footerNormal = $('footer-normal');
-const footerEnded  = $('footer-ended');
-const endedOnline  = $('ended-online-num');
+const modalAge          = $('modal-age');
+const onlineNum         = $('online-num');
+const msgList           = $('msg-list');
+const msgInput          = $('msg-input');
+const emojiPanel        = $('emoji-panel');
+const peerDot           = $('peer-dot');
+const toastEl           = $('toast');
+const btnEmojiTgl       = $('btn-emoji-toggle');
+const footerNormal      = $('footer-normal');
+const footerEnded       = $('footer-ended');
+const endedOnline       = $('ended-online-num');
+const topicInput        = $('topic-input');
+const topicsList        = $('topics-list');
+const headerTopic       = $('header-topic');
+const headerTopicText   = $('header-topic-text');
+const waitingTopicBadge = $('waiting-topic-badge');
+const waitingTopicText  = $('waiting-topic-text');
 
 let currentScreen  = 'home';
 let emojiOpen      = false;
@@ -53,7 +59,10 @@ let toastTimer     = null;
 let sessionId      = localStorage.getItem(SESSION_KEY);
 let typingTimer    = null;
 let isTyping       = false;
-let typingEl       = null; // DOM-элемент индикатора
+let typingEl       = null;
+let currentTopic   = null; // { id, text, isOwner } | null
+let ageVerified    = false;
+let pendingAction  = null;
 
 /* ------ Socket ------ */
 const socket = io({
@@ -146,6 +155,56 @@ function scrollBottom() {
   });
 }
 
+/* ------ Topics ------ */
+function setHeaderTopic(topic) {
+  currentTopic = topic || null;
+  if (topic) {
+    headerTopicText.textContent = topic.text;
+    headerTopic.classList.remove('hidden');
+    $('btn-delete-topic').style.display = topic.isOwner ? '' : 'none';
+  } else {
+    headerTopic.classList.add('hidden');
+  }
+}
+
+function renderTopics(list) {
+  topicsList.innerHTML = '';
+  if (!list || list.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'topics-empty';
+    p.textContent = 'Hələ ki aktiv mövzu yoxdur';
+    topicsList.appendChild(p);
+    return;
+  }
+  list.forEach(({ id, text }) => {
+    const btn = document.createElement('button');
+    btn.className = 'topic-chip-btn';
+    btn.textContent = text;
+    btn.addEventListener('click', () => handleTopicChipClick(id));
+    topicsList.appendChild(btn);
+  });
+}
+
+function handleTopicChipClick(topicId) {
+  const doJoin = () => {
+    socket.emit('joinTopic', { topicId });
+    waitingTopicBadge.classList.add('hidden');
+    showScreen('waiting');
+  };
+  if (ageVerified) {
+    doJoin();
+  } else {
+    pendingAction = doJoin;
+    openModal();
+  }
+}
+
+function showTopicWaiting(topicText) {
+  waitingTopicText.textContent = topicText || '';
+  waitingTopicBadge.classList.remove('hidden');
+  showScreen('waiting');
+}
+
 /* ------ Send ------ */
 function sendMessage() {
   const text = msgInput.value.trim();
@@ -215,8 +274,11 @@ socket.on('registered', (id) => {
   showScreen('home');
 });
 
-socket.on('reconnected', ({ status, history }) => {
+socket.on('reconnected', ({ status, history, topic, topicText }) => {
   if (status === 'in_chat') {
+    ageVerified = true;
+    setHeaderTopic(topic || null);
+    showNormalFooter();
     showScreen('chat');
     if (history && history.length > 0) {
       history.forEach(m => addMsg(m.text, m.fromSelf ? 'me' : 'them', m.ts));
@@ -224,6 +286,9 @@ socket.on('reconnected', ({ status, history }) => {
     }
     addSystemMsg('Yenidən qoşuldunuz.');
     peerDot.classList.remove('away');
+  } else if (status === 'waiting_topic') {
+    ageVerified = true;
+    showTopicWaiting(topicText);
   } else if (status === 'waiting') {
     showScreen('waiting');
   } else {
@@ -240,11 +305,13 @@ socket.on('waiting', () => {
   showScreen('waiting');
 });
 
-socket.on('matched', () => {
+socket.on('matched', ({ topic } = {}) => {
   clearMessages();
   showScreen('chat');
   showNormalFooter();
   peerDot.classList.remove('away');
+  setHeaderTopic(topic || null);
+  waitingTopicBadge.classList.add('hidden');
   addSystemMsg('Həmsöhbət tapıldı! 👋 Salam deyin.');
   sounds.start();
 });
@@ -260,7 +327,28 @@ socket.on('chatEnded', () => {
   peerDot.classList.add('away');
   addSystemMsg('🚪 Həmsöhbət söhbəti bitirdi.', true);
   sounds.end();
+  setHeaderTopic(null);
   showEndedFooter();
+});
+
+socket.on('topicList', (list) => {
+  renderTopics(list);
+});
+
+socket.on('topicCreated', ({ topicText }) => {
+  showTopicWaiting(topicText);
+});
+
+socket.on('backToTopicWait', ({ topicText }) => {
+  hideTyping();
+  setHeaderTopic(null);
+  clearMessages();
+  showTopicWaiting(topicText);
+});
+
+socket.on('topicNotFound', () => {
+  toast('Bu mövzu artıq mövcud deyil');
+  showScreen('home');
 });
 
 socket.on('partnerTyping',     () => showTyping());
@@ -293,11 +381,24 @@ socket.on('connect_error', () => {
 
 document.querySelectorAll('.theme-toggle').forEach(btn => btn.addEventListener('click', toggleTheme));
 
-$('btn-start').addEventListener('click', openModal);
+$('btn-start').addEventListener('click', () => {
+  const text = topicInput.value.trim();
+  if (text) {
+    pendingAction = () => socket.emit('createTopicAndWait', { text });
+  } else {
+    pendingAction = () => { socket.emit('findPartner'); };
+  }
+  if (ageVerified) {
+    if (pendingAction) { pendingAction(); pendingAction = null; }
+  } else {
+    openModal();
+  }
+});
 
 $('btn-age-yes').addEventListener('click', () => {
+  ageVerified = true;
   closeModal();
-  socket.emit('findPartner');
+  if (pendingAction) { pendingAction(); pendingAction = null; }
 });
 
 $('btn-age-no').addEventListener('click', () => {
@@ -317,15 +418,31 @@ $('btn-new-chat').addEventListener('click', () => {
 
 $('btn-cancel-wait').addEventListener('click', () => {
   socket.emit('cancelWaiting');
+  waitingTopicBadge.classList.add('hidden');
   showScreen('home');
 });
 
 $('btn-end').addEventListener('click', () => {
-  socket.emit('endChat');
   sounds.end();
+  socket.emit('endChat');
+  if (currentTopic && currentTopic.isOwner) {
+    // Topic owner: server will send backToTopicWait — don't show ended footer here
+  } else {
+    showEndedFooter();
+    peerDot.classList.add('away');
+    setHeaderTopic(null);
+    addSystemMsg('🚪 Siz söhbəti bitirdiniz.', true);
+  }
+});
+
+$('btn-delete-topic').addEventListener('click', () => {
+  socket.emit('deleteTopic');
+  setHeaderTopic(null);
+  // Server ends chat for partner and sends chatEnded to them
+  // We go to home (server doesn't send us a response, just broadcast topicList)
   showEndedFooter();
   peerDot.classList.add('away');
-  addSystemMsg('🚪 Siz söhbəti bitirdiniz.', true);
+  addSystemMsg('🗑️ Mövzu silindi, söhbət bitdi.', true);
 });
 
 $('btn-send').addEventListener('click', sendMessage);

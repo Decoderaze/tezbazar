@@ -6,7 +6,9 @@
   <meta name="theme-color" content="#0e0e14">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Tezbazar</title>
+  <title>Sən&amp;Mən</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg">
+  <link rel="apple-touch-icon" href="/logo.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,20 +26,30 @@
 
     <!-- HOME -->
     <div id="screen-home" class="screen">
-      <button id="theme-toggle-home" class="theme-toggle" aria-label="Tema dəyiş"></button>
-      <div class="home-inner">
-        <div class="brand">
-          <div class="brand-icon">💬</div>
-          <h1>Tezbazar</h1>
-          <p class="brand-sub">Tanımadığın biri ilə danış</p>
+      <div class="home-top">
+        <button id="theme-toggle-home" class="theme-toggle" aria-label="Tema dəyiş"></button>
+        <div class="home-inner">
+          <div class="brand">
+            <img src="/logo.svg" class="brand-icon" alt="Sən&amp;Mən logo">
+            <h1>Sən&amp;Mən</h1>
+            <p class="brand-sub">Tanımadığın biri ilə danış</p>
+          </div>
+          <div class="online-badge">
+            <span class="dot"></span>
+            <strong id="online-num">—</strong>
+            <span>nəfər onlayndır</span>
+          </div>
+          <div class="topic-input-wrap">
+            <input id="topic-input" class="topic-input" type="text" placeholder="Mövzu təklif et" maxlength="32" autocomplete="off" autocorrect="off" autocapitalize="sentences">
+            <p class="topic-hint">Mütləq deyil</p>
+          </div>
+          <button id="btn-start" class="btn-primary">Çata başla</button>
+          <p class="disclaimer">Söhbətlər anonimdir. Heç bir məlumat saxlanılmır.</p>
         </div>
-        <div class="online-badge">
-          <span class="dot"></span>
-          <strong id="online-num">—</strong>
-          <span>nəfər onlayndır</span>
-        </div>
-        <button id="btn-start" class="btn-primary">Çata başla</button>
-        <p class="disclaimer">Söhbətlər anonimdir. Heç bir məlumat saxlanılmır.</p>
+      </div>
+      <div class="topics-section">
+        <p class="topics-label">Mövzular</p>
+        <div id="topics-list" class="topics-list"></div>
       </div>
     </div>
 
@@ -63,7 +75,10 @@
           <div class="loader-ring r2"></div>
           <div class="loader-ring r3"></div>
         </div>
-        <h2>Həmsöhbət axtarılır…</h2>
+        <div id="waiting-topic-badge" class="waiting-topic-badge hidden">
+          <span id="waiting-topic-text"></span>
+        </div>
+        <h2 id="waiting-title">Həmsöhbət axtarılır…</h2>
         <p>Zəhmət olmasa gözləyin</p>
         <button id="btn-cancel-wait" class="btn-ghost mt">Ləğv et</button>
       </div>
@@ -76,6 +91,10 @@
         <div class="chat-peer">
           <span class="peer-dot" id="peer-dot"></span>
           <span class="peer-label">Yad bir şəxs</span>
+        </div>
+        <div id="header-topic" class="header-topic hidden">
+          <span id="header-topic-text"></span>
+          <button id="btn-delete-topic" class="topic-close-btn" aria-label="Mövzunu sil">×</button>
         </div>
         <div class="chat-actions">
           <button id="theme-toggle-chat" class="theme-toggle" aria-label="Tema dəyiş"></button>
